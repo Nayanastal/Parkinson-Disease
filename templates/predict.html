@@ -1,0 +1,207 @@
+{# predict.html — Input only. Result lives on page-result. #}
+
+<div class="predict-page predict-page--solo">
+  <div class="page-header">
+    <h1 class="page-title">Voice Analysis</h1>
+    <p class="page-sub">Record or upload audio · or enter features manually · then view your result.</p>
+  </div>
+
+  {% if not model_ready %}
+  <div class="no-model">
+    <div class="no-model-icon">⚠️</div>
+    <h2>Model Not Loaded</h2>
+    <p>Run <code>python train.py</code> then restart the server.</p>
+  </div>
+
+  {% else %}
+  <div class="predict-solo-layout">
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon">🎙</div>
+        <div class="card-title">Voice Analysis Input</div>
+        <div class="card-badge" id="inputBadge">Select Mode</div>
+      </div>
+      <div class="card-body">
+
+        <div class="mode-tabs">
+          <button type="button" class="mode-tab active" id="ms-audio"  onclick="setMode('audio')">🎙 AUDIO</button>
+          <button type="button" class="mode-tab"        id="ms-manual" onclick="setMode('manual')">📋 MANUAL</button>
+        </div>
+
+        {# ════════ AUDIO PANEL ════════ #}
+        <div id="audio-panel">
+          <div class="record-zone">
+            <div class="wave-wrap"><canvas id="recordWave"></canvas></div>
+
+            {# Volume meter #}
+            <div class="vol-meter" id="volMeter">
+              <div class="vol-bar-wrap">
+                <div class="vol-fill" id="volFill" style="width:0%"></div>
+                <div class="vol-peak" id="volPeak" style="left:0%"></div>
+              </div>
+              <div class="vol-zone-label" id="volZoneLabel"></div>
+            </div>
+
+            <p class="rec-hint" style="margin-top:10px">
+              Say a sustained <strong>"Ahhh…"</strong> for
+              <strong>3–5 seconds</strong> in a quiet room.
+              Keep the meter in the <em>Good</em> zone.
+            </p>
+
+            <div class="rec-row">
+              <button type="button" class="rec-btn rec-btn--idle" id="recBtn"
+                      data-state="idle" onclick="toggleRecord()" aria-label="Start recording">
+                <span class="rec-btn-icon">🎤</span>
+              </button>
+              <div class="rec-info">
+                <div class="rec-timer"  id="recTimer">—:——</div>
+                <div class="rec-status" id="recStatus">Click to start recording</div>
+              </div>
+            </div>
+
+            {# ── Recorded audio player ── #}
+            <div id="recAudioWrap" style="display:none;margin-top:16px">
+              <div class="rec-playback-card">
+                <div class="rec-playback-header">
+                  <span class="rec-playback-icon">🎵</span>
+                  <div>
+                    <div class="rec-playback-title">Recorded Audio</div>
+                    <div class="rec-playback-meta" id="recPlaybackMeta">Ready to play</div>
+                  </div>
+                  <button type="button" class="rec-playback-discard"
+                          onclick="clearAudio()" title="Discard recording" aria-label="Discard recording">
+                    ✕
+                  </button>
+                </div>
+                <audio id="recAudio" controls preload="auto"></audio>
+              </div>
+            </div>
+          </div>
+
+          <div class="or-div">OR UPLOAD FILE</div>
+
+          <div class="upload-zone" id="uploadDrop">
+            <input type="file" id="audioFileInput"
+                   accept=".wav,.mp3,.ogg,.flac,.m4a,.webm"
+                   onchange="onFileSelect(event)"/>
+            <div class="upload-icon">📂</div>
+            <div class="upload-text"><strong>Drag &amp; drop</strong> or click to browse</div>
+            <div class="upload-formats">WAV · MP3 · OGG · FLAC · M4A · WEBM</div>
+          </div>
+
+          <div id="uploadProgress" style="display:none">
+            <div class="upload-prog-bar">
+              <div class="upload-prog-fill" id="uploadProgFill" style="width:0%"></div>
+            </div>
+            <div class="upload-prog-txt" id="uploadProgTxt">Uploading…</div>
+          </div>
+
+          <div class="audio-preview" id="audioPreview">
+            <div>
+              <div class="fname" id="audioFname">—</div>
+              <div class="fsize" id="audioFsize"></div>
+            </div>
+            <audio id="uploadAudio" controls preload="auto" style="flex:1"></audio>
+            <button type="button" class="clr-btn" aria-label="Clear" onclick="clearAudio()">✕</button>
+          </div>
+
+          <div class="ext-feats" id="extFeats">
+            <div class="ext-feats-label">▸ Extracted Biomarkers</div>
+            <div class="ext-feats-grid" id="extFeatsGrid"></div>
+          </div>
+
+          <button type="button" class="analyze-btn" id="audioBtn" onclick="analyzeAudio()">
+            <span>🔬</span> Extract &amp; Analyze
+          </button>
+
+          {% if not librosa_ready %}
+          <div class="librosa-warn">⚠ librosa not found — <code>pip install librosa soundfile</code></div>
+          {% endif %}
+        </div>
+
+        {# ════════ MANUAL PANEL ════════ #}
+        <div id="manual-panel" style="display:none">
+          <div class="qfill">
+            <span class="qfill-label">Fill:</span>
+            <button type="button" class="qf-btn qf-h" onclick="fillDemo('healthy')">▸ Healthy</button>
+            <button type="button" class="qf-btn qf-p" onclick="fillDemo('parkinsons')">▸ Parkinson's</button>
+            <button type="button" class="qf-btn qf-x" onclick="clearForm()">✕ Clear</button>
+          </div>
+
+          {# Feature group definitions for JS clustering (#4) #}
+          <script>
+          const FEAT_GROUPS = {
+            'MDVP:Fo(Hz)':'Fundamental Frequency','MDVP:Fhi(Hz)':'Fundamental Frequency','MDVP:Flo(Hz)':'Fundamental Frequency',
+            'MDVP:Jitter(%)':'Jitter','MDVP:Jitter(Abs)':'Jitter','MDVP:RAP':'Jitter','MDVP:PPQ':'Jitter','Jitter:DDP':'Jitter',
+            'MDVP:Shimmer':'Shimmer','MDVP:Shimmer(dB)':'Shimmer','Shimmer:APQ3':'Shimmer','Shimmer:APQ5':'Shimmer','MDVP:APQ':'Shimmer','Shimmer:DDA':'Shimmer',
+            'NHR':'Noise Ratios','HNR':'Noise Ratios',
+            'RPDE':'Nonlinear Dynamics','DFA':'Nonlinear Dynamics','spread1':'Nonlinear Dynamics','spread2':'Nonlinear Dynamics','D2':'Nonlinear Dynamics','PPE':'Nonlinear Dynamics',
+          };
+          </script>
+          <form id="manualForm" onsubmit="submitManual(event)">
+            <div id="featGrid">
+              {% for feat in feature_names %}
+              {% set meta = {
+                'MDVP:Fo(Hz)':      {'unit':'Hz','hint':'80 – 260'},
+                'MDVP:Fhi(Hz)':     {'unit':'Hz','hint':'80 – 600'},
+                'MDVP:Flo(Hz)':     {'unit':'Hz','hint':'60 – 260'},
+                'MDVP:Jitter(%)':   {'unit':'%', 'hint':'0 – 2'},
+                'MDVP:Jitter(Abs)': {'unit':'s', 'hint':'0 – 0.0001'},
+                'MDVP:RAP':         {'unit':'',  'hint':'0 – 0.02'},
+                'MDVP:PPQ':         {'unit':'',  'hint':'0 – 0.02'},
+                'Jitter:DDP':       {'unit':'',  'hint':'0 – 0.06'},
+                'MDVP:Shimmer':     {'unit':'',  'hint':'0 – 0.2'},
+                'MDVP:Shimmer(dB)': {'unit':'dB','hint':'0 – 2'},
+                'Shimmer:APQ3':     {'unit':'',  'hint':'0 – 0.1'},
+                'Shimmer:APQ5':     {'unit':'',  'hint':'0 – 0.15'},
+                'MDVP:APQ':         {'unit':'',  'hint':'0 – 0.15'},
+                'Shimmer:DDA':      {'unit':'',  'hint':'0 – 0.3'},
+                'NHR':              {'unit':'',  'hint':'0 – 0.3'},
+                'HNR':              {'unit':'dB','hint':'0 – 40'},
+                'RPDE':             {'unit':'',  'hint':'0 – 1'},
+                'DFA':              {'unit':'',  'hint':'0.5 – 1'},
+                'spread1':          {'unit':'',  'hint':'-8 – -2'},
+                'spread2':          {'unit':'',  'hint':'0 – 0.5'},
+                'D2':               {'unit':'',  'hint':'1.5 – 4'},
+                'PPE':              {'unit':'',  'hint':'0 – 0.6'},
+              } %}
+              {% set m = meta.get(feat, {}) %}
+              <div class="feat-group" data-feat="{{ feat }}">
+                <label class="feat-label" for="fi_{{ loop.index }}">{{ feat }}</label>
+                <div class="feat-input-wrap">
+                  <input class="feat-input{% if m.get('unit') %} has-unit{% endif %}"
+                         type="number" step="any"
+                         id="fi_{{ loop.index }}" name="{{ feat }}"
+                         placeholder="{{ m.get('hint','0.000') }}"/>
+                  {% if m.get('unit') %}
+                  <span class="feat-input-unit">{{ m.unit }}</span>
+                  {% endif %}
+                </div>
+                {% if m.get('hint') %}
+                <div class="feat-hint">{{ m.hint }}{% if m.get('unit') %} <span class="fh-unit">{{ m.unit }}</span>{% endif %}</div>
+                {% endif %}
+              </div>
+              {% endfor %}
+            </div>
+            <button type="submit" class="analyze-btn" id="manualBtn">
+              <span>🔍</span> Analyze Features
+            </button>
+          </form>
+        </div>
+
+      </div>
+    </div>
+
+    {# Session History #}
+    <div class="history-panel" id="historyPanel" style="display:none">
+      <div class="history-header">
+        <span class="history-title">▸ Session History</span>
+        <button type="button" class="history-clear" onclick="clearHistory()">✕ Clear</button>
+      </div>
+      <div id="historyList"></div>
+    </div>
+
+  </div>{# /predict-solo-layout #}
+  {% endif %}
+</div>

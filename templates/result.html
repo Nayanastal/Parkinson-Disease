@@ -1,0 +1,174 @@
+{# result.html — Result panel (#2 mobile drawer target, #5 SHAP explainer, #11 colorblind, #12 skeleton) #}
+
+<div class="card" id="resultCard">
+  <div class="card-header">
+    <div class="card-icon">📋</div>
+    <div class="card-title">Analysis Result</div>
+    <div class="card-badge" id="resultBadge">Awaiting Input</div>
+  </div>
+
+  {# ── Empty state with CTA (#1) ── #}
+  <div class="result-empty" id="resultEmpty">
+    <div class="result-empty-icon">◎</div>
+    <div class="result-empty-title">No result yet</div>
+    <div class="result-empty-txt">Run a voice analysis to see your prediction here.</div>
+    <button type="button" class="result-empty-cta" onclick="showPage('predict')">
+      🎙 Go to Predict
+    </button>
+  </div>
+
+  {# ── Skeleton loading state (#12) ── #}
+  <div id="resultSkeleton" style="display:none">
+    <div class="skel-stage" id="skeletonStage">Initialising…</div>
+    <div class="skel-gauge"></div>
+    <div style="padding:0 24px">
+      <div class="skel-line short" style="margin:0 auto 8px"></div>
+      <div class="skel-line med"   style="margin:0 auto 20px"></div>
+      <div class="skel-bar-block">
+        <div class="skel-bar-hdr"><div class="skel-bar-lbl"></div><div class="skel-bar-val"></div></div>
+        <div class="skel-track"></div>
+      </div>
+      <div class="skel-bar-block">
+        <div class="skel-bar-hdr"><div class="skel-bar-lbl"></div><div class="skel-bar-val"></div></div>
+        <div class="skel-track"></div>
+      </div>
+      <div class="skel-bar-block" style="margin-top:6px">
+        <div class="skel-bar-hdr"><div class="skel-bar-lbl" style="width:160px"></div><div class="skel-bar-val"></div></div>
+        <div class="skel-track"></div>
+      </div>
+      <div class="skel-shap">
+        <div class="skel-shap-bar" style="width:72%"></div>
+        <div class="skel-shap-bar" style="width:58%"></div>
+        <div class="skel-shap-bar" style="width:45%"></div>
+        <div class="skel-shap-bar" style="width:80%"></div>
+        <div class="skel-shap-bar" style="width:35%"></div>
+        <div class="skel-shap-bar" style="width:62%"></div>
+      </div>
+    </div>
+  </div>
+
+  {# ── Spinner (fallback) ── #}
+  <div class="loading-state" id="loadingState">
+    <div class="loader-ring"></div>
+    <div class="loading-txt" id="loadingTxt">Initialising…</div>
+  </div>
+
+  {# ── Result content ── #}
+  <div class="result-content" id="resultContent">
+
+    <div class="warning-banner" id="warningBanner" style="display:none"></div>
+
+    <div style="padding:12px 24px 0">
+      <span class="quality-badge" id="dataQualityBadge" style="display:none"></span>
+    </div>
+
+    {# ── Gauge (#11 colorblind: hatch overlay + centre icon) ── #}
+    <div class="result-section gauge-wrap">
+      <svg class="gauge-svg" viewBox="0 0 200 115" role="img" aria-labelledby="gaugeTitle">
+        <title id="gaugeTitle">Parkinson's probability gauge</title>
+        <defs>
+          <linearGradient id="gaugeGradPos" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%"   stop-color="#C4631A"/>
+            <stop offset="100%" stop-color="#B5253A"/>
+          </linearGradient>
+          <linearGradient id="gaugeGradNeg" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%"   stop-color="#0B7A75"/>
+            <stop offset="100%" stop-color="#095E5A"/>
+          </linearGradient>
+          {# Diagonal hatch pattern for colorblind positive indicator #}
+          <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(181,37,58,.22)" stroke-width="2"/>
+          </pattern>
+        </defs>
+        <path class="gauge-track" d="M 20 100 A 80 80 0 0 1 180 100" stroke-dasharray="251.3" stroke-dashoffset="0"/>
+        <path class="gauge-fill"  id="gaugeFill" d="M 20 100 A 80 80 0 0 1 180 100"
+              stroke-dasharray="251.3" stroke-dashoffset="251.3" stroke="url(#gaugeGradPos)"/>
+        {# Hatch overlay — same arc, thinner, only visible when positive #}
+        <path class="gauge-hatch-overlay" id="gaugeHatchPath"
+              d="M 20 100 A 80 80 0 0 1 180 100"
+              fill="none" stroke="url(#hatch)" stroke-width="14" stroke-linecap="round"
+              stroke-dasharray="251.3" stroke-dashoffset="251.3" style="display:none"/>
+        {# Centre icon — ⚠ or ✓ (#11) #}
+        <text id="gaugeIcon" x="100" y="84" text-anchor="middle" font-size="18"
+              font-family="system-ui,sans-serif" fill="#666" aria-hidden="true">—</text>
+        <text class="gauge-pct" id="gaugePct" x="100" y="100">—</text>
+        <text class="gauge-sub" x="100" y="112">PD PROBABILITY</text>
+      </svg>
+    </div>
+
+    {# ── Verdict (#11: icon prefix always present) ── #}
+    <div class="result-section result-verdict-wrap">
+      <div class="result-verdict" id="resultVerdict" role="status" aria-live="assertive">—</div>
+      <div class="result-conf"    id="resultConf">—</div>
+    </div>
+
+    <div class="result-section result-tags-row">
+      <div class="src-tag" id="srcTag"><span class="src-dot manual"></span>Manual</div>
+      <div class="risk-chip" id="riskChip">— Risk</div>
+    </div>
+
+    <div class="result-section metrics-block">
+      <div class="metric-row">
+        <div class="metric-header">
+          <span class="metric-name">Parkinson's Probability</span>
+          <span class="metric-val" id="mProbVal">—</span>
+        </div>
+        <div class="metric-track"><div class="metric-fill" id="mProbBar" style="width:0%"></div></div>
+      </div>
+      <div class="metric-row">
+        <div class="metric-header">
+          <span class="metric-name">Model Confidence</span>
+          <span class="metric-val" id="mConfVal">—</span>
+        </div>
+        <div class="metric-track"><div class="metric-fill" id="mConfBar" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <div class="result-section concerns-wrap" id="concernsWrap" style="display:none">
+      <div class="concerns-title">▸ Clinical Observations</div>
+      <div id="concernsList"></div>
+    </div>
+
+    {# ── SHAP section with collapsible explainer (#5) ── #}
+    <div class="result-section shap-wrap" id="shapWrap" style="display:none">
+      <div class="shap-label">SHAP Feature Contributions</div>
+      <img id="shapImg" src="" alt="SHAP waterfall explanation" onclick="openLightbox(this.src)" style="cursor:zoom-in"/>
+
+      {# Collapsible plain-language explainer (#5) #}
+      <div class="shap-explainer">
+        <button type="button" class="shap-explainer-btn" id="shapExplainerBtn"
+                aria-expanded="false" onclick="toggleShapExplainer()">
+          ▸ What does this mean?
+        </button>
+        <div class="shap-explainer-body" id="shapExplainerBody" style="display:none">
+          <p>
+            This chart shows <strong>which specific voice features most influenced this prediction</strong>
+            and in which direction — it does not show overall model accuracy.
+          </p>
+          <p>
+            Each bar represents one of the 22 biomarkers. <strong>Bars pushing right</strong> (warm colours)
+            increased the Parkinson's probability for this recording.
+            <strong>Bars pushing left</strong> (cool colours) decreased it.
+            Longer bars had more influence.
+          </p>
+          <p>
+            The features at the top had the biggest impact. Features like <strong>PPE</strong>
+            (pitch period entropy) and <strong>RPDE</strong> (signal complexity) are the most
+            diagnostically significant in published research.
+          </p>
+          <div class="shap-eg">
+            <div class="shap-eg-item"><div class="shap-eg-bar toward"></div><span>→ Toward PD (warm)</span></div>
+            <div class="shap-eg-item"><div class="shap-eg-bar away"></div><span>← Away from PD (cool)</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {# ── Disclaimer — now in result as a section, styled prominently ── #}
+    <div class="result-section disclaimer">
+      ⚕ Research &amp; screening tool only. Not a certified medical device.
+      Consult a qualified neurologist for clinical diagnosis.
+    </div>
+
+  </div>
+</div>

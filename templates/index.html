@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="description" content="NeuraScan — AI-powered Parkinson's disease voice detection with SHAP explainability."/>
+<title>NeuraScan · Parkinson's Voice Detection</title>
+<meta name="worklet-url" content="{{ url_for('static', filename='js/worklet-processor.js') }}"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Nunito:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/predict.css') }}"/>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/result.css') }}"/>
+</head>
+<body>
+<div class="grid-bg"></div>
+<div class="shell">
+
+{# ══ NAVBAR — 5 items now ══ #}
+<nav class="navbar">
+  <button type="button" class="nav-logo" onclick="showPage('home')">
+    <div class="nav-logo-mark">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FBF5F0" stroke-width="2">
+        <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+      </svg>
+    </div>
+    <div>
+      <div class="nav-logo-name">Neura<em>Scan</em></div>
+      <div class="nav-logo-sub">Voice Biomarker Analysis</div>
+    </div>
+  </button>
+
+  <div class="nav-links" id="navLinks">
+    <button type="button" class="nav-link active" id="navHome"    onclick="showPage('home')"><span class="nav-icon">⬡</span> Home</button>
+    <button type="button" class="nav-link"        id="navPredict" onclick="showPage('predict')"><span class="nav-icon">🎙</span> Predict</button>
+    <button type="button" class="nav-link"        id="navGraphs"  onclick="showPage('graphs')"><span class="nav-icon">📊</span> Graphs</button>
+    <button type="button" class="nav-link"        id="navAbout"   onclick="showPage('about')"><span class="nav-icon">ℹ</span> About</button>
+  </div>
+
+  <div class="nav-right">
+    {% if metadata %}
+    <div class="status-pill"><span class="status-dot"></span>MODEL · {{ metadata.best_model | upper }}</div>
+    {% endif %}
+    {# Contextual result pill — hidden until first result is ready #}
+    <button type="button" class="nav-result-pill" id="navResultPill"
+            onclick="showPage('result')" style="display:none"
+            title="View last analysis result" aria-label="View last result">
+      <span class="nav-result-pill-dot" id="navResultDot"></span>
+      <span id="navResultPillLabel">View Result →</span>
+    </button>
+    <button type="button" class="disc-badge" id="disclaimerBadge"
+            onclick="reopenDisclaimer()" title="View disclaimer">⚕ Research Tool</button>
+  </div>
+  <button type="button" class="nav-hamburger" aria-label="Toggle navigation" onclick="toggleMobileNav()">☰</button>
+</nav>
+
+{# ══ HOME ══ #}
+<div class="page active" id="page-home">
+<div class="home-page">
+  <div class="hero-section">
+    <div class="hero-left">
+      <div class="eyebrow">Neurodegenerative Screening</div>
+      <h1 class="hero-h1">Detect<br><span class="accent-pd">Parkinson's</span><br>from <span class="accent-voice">Voice</span></h1>
+      <p class="hero-desc">
+        A SMOTE-balanced ML pipeline that extracts 22 acoustic biomarkers from a raw
+        voice recording and returns a SHAP-explained prediction in seconds.
+      </p>
+      <div class="hero-cta">
+        <button type="button" class="btn-primary" onclick="showPage('predict')">Run Analysis</button>
+        <button type="button" class="btn-outline"  onclick="showPage('about')">Learn More</button>
+      </div>
+      <div class="badge-row">
+        <span class="badge bc">AudioWorklet</span>
+        <span class="badge ba">SMOTE Balanced</span>
+        <span class="badge br">SHAP Explained</span>
+        <span class="badge bg">22 Biomarkers</span>
+        <span class="badge bp">Async Inference</span>
+      </div>
+    </div>
+    <div class="hero-right">
+      <div class="vital-grid">
+        <div class="vital-tile">
+          <div class="vt-label">Accuracy</div>
+          <div class="vt-value">{{ "%.1f"|format(metadata.test_accuracy*100) if metadata else "—" }}<span class="vt-unit">%</span></div>
+          <div class="vt-sub">Test set performance</div>
+        </div>
+        <div class="vital-tile">
+          <div class="vt-label">ROC-AUC</div>
+          <div class="vt-value">{{ "%.3f"|format(metadata.roc_auc) if metadata else "—" }}</div>
+          <div class="vt-sub">Discrimination score</div>
+        </div>
+        <div class="vital-tile">
+          <div class="vt-label">Biomarkers</div>
+          <div class="vt-value">22</div>
+          <div class="vt-sub">Acoustic features</div>
+        </div>
+        <div class="vital-tile">
+          <div class="vt-label">Model</div>
+          <div class="vt-value vt-value-sm">{{ (metadata.best_model.replace("Random Forest","RF").replace("Logistic Regression","LR").replace("XGBoost","XGB")) if metadata else "RF" }}</div>
+          <div class="vt-sub">Best classifier</div>
+        </div>
+      </div>
+      <div class="osc-card">
+        <div class="osc-titlebar">
+          <div class="osc-dots"><span></span><span></span><span></span></div>
+          <span class="osc-title">VOICE OSCILLOSCOPE · LIVE</span>
+        </div>
+        <div class="osc-body"><canvas id="heroWave"></canvas></div>
+        <div class="osc-footer">
+          <div class="osc-metric">SR<span class="val">22.05kHz</span></div>
+          <div class="osc-metric">FEATS<span class="val">22</span></div>
+          <div class="osc-metric">MODEL<span class="val">{{ (metadata.best_model.replace("Random Forest","RF").replace("Logistic Regression","LR").replace("XGBoost","XGB")) if metadata else "RF" }}</span></div>
+          <div class="osc-metric">ACC<span class="val">{{ "%.1f"|format(metadata.test_accuracy*100) if metadata else "--" }}%</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if metadata %}
+  <div class="stats-strip" id="statsStrip">
+    <div class="stat-cell"><div class="stat-n">{{ "%.1f"|format(metadata.test_accuracy*100) }}<span class="unit">%</span></div><div class="stat-l">Test Accuracy</div></div>
+    <div class="stat-cell"><div class="stat-n">{{ "%.3f"|format(metadata.roc_auc) }}</div><div class="stat-l">ROC-AUC</div></div>
+    <div class="stat-cell"><div class="stat-n">{{ "%.3f"|format(metadata.mcc) }}</div><div class="stat-l">MCC Score</div></div>
+    <div class="stat-cell"><div class="stat-n">{{ "%.1f"|format(metadata.f1_score*100) }}<span class="unit">%</span></div><div class="stat-l">F1-Score</div></div>
+    <div class="stat-cell"><div class="stat-n">22</div><div class="stat-l">Voice Features</div></div>
+    <div class="stat-cell"><div class="stat-n">{{ '✓' if metadata.smote_applied else '—' }}</div><div class="stat-l">SMOTE Applied</div></div>
+  </div>
+  {% endif %}
+
+  <div class="how-section">
+    <div class="section-head">
+      <div class="section-label">How it works</div>
+      <h2 class="section-title">Three steps to a prediction</h2>
+      <p class="section-sub">Record voice, submit analysis, view your SHAP-explained result on a dedicated page.</p>
+    </div>
+    <div class="how-grid">
+      <div class="how-card" data-step="01"><span class="how-num">STEP · 01</span><span class="how-icon">🎙</span><div class="how-title">Record or Upload</div><p class="how-desc">Record "Ahhh…" for 3–5 seconds with live volume feedback, or upload an existing audio file. Play back the recording before submitting.</p></div>
+      <div class="how-card" data-step="02"><span class="how-num">STEP · 02</span><span class="how-icon">🧬</span><div class="how-title">Extract &amp; Infer</div><p class="how-desc">librosa pYIN extracts 22 biomarkers asynchronously. Quality warnings appear immediately. SHAP computation runs in a background thread.</p></div>
+      <div class="how-card" data-step="03"><span class="how-num">STEP · 03</span><span class="how-icon">📋</span><div class="how-title">View Result Page</div><p class="how-desc">The Result tab opens automatically with the full prediction — gauge, probability bars, clinical observations, and a SHAP waterfall chart with plain-language explanation.</p></div>
+    </div>
+  </div>
+</div>
+</div>{# /page-home #}
+
+{# ══ PREDICT (input only) ══ #}
+<div class="page" id="page-predict">
+  {% include 'predict.html' %}
+</div>
+
+{# ══ RESULT (separate page) ══ #}
+<div class="page" id="page-result">
+<div class="result-standalone-page">
+  <div class="page-header">
+    <h1 class="page-title">Analysis Result</h1>
+    <p class="page-sub">
+      Last prediction result · 
+      <button type="button" class="back-to-predict" onclick="showPage('predict')">
+        ← Back to Predict
+      </button>
+    </p>
+  </div>
+  <div class="result-standalone-body">
+    {% include 'result.html' %}
+  </div>
+</div>
+
+{# ── Floating re-analyze button (#7) ── #}
+<button type="button" class="reanalyze-fab" onclick="showPage('predict')"
+        title="Run a new analysis" aria-label="Run new analysis">
+  <span class="reanalyze-fab-icon">🎙</span>
+  <span class="reanalyze-fab-label">Re-analyze</span>
+</button>
+</div>
+
+{# ══ GRAPHS ══ #}
+<div class="page" id="page-graphs">
+<div class="graphs-page">
+  <div class="page-header">
+    <h1 class="page-title">Training Visualizations</h1>
+    <p class="page-sub">Generated by <code>train.py</code> — click to zoom · filter by category · press <kbd style="font-family:var(--mono);font-size:.7em;padding:1px 5px;border:1px solid var(--border2);border-radius:var(--r-sm)">/</kbd> to search.</p>
+  </div>
+  <div class="graphs-intro-box">// <strong>14 TRAINING VISUALIZATIONS</strong> — SMOTE balance, MCC comparison, SHAP beeswarm, feature importance.</div>
+
+  <div class="graphs-controls">
+    <div class="graphs-filter-strip">
+      <button class="gf-btn active" data-cat="all"      onclick="filterGraphs('all')">All</button>
+      <button class="gf-btn"        data-cat="eda"      onclick="filterGraphs('eda')">EDA</button>
+      <button class="gf-btn"        data-cat="smote"    onclick="filterGraphs('smote')">SMOTE</button>
+      <button class="gf-btn"        data-cat="features" onclick="filterGraphs('features')">Features</button>
+      <button class="gf-btn"        data-cat="models"   onclick="filterGraphs('models')">Models</button>
+      <button class="gf-btn"        data-cat="shap"     onclick="filterGraphs('shap')">SHAP</button>
+    </div>
+    <div class="graphs-search-wrap">
+      <input type="search" id="graphSearch" placeholder="Search graphs…" oninput="searchGraphs(this.value)" aria-label="Search graphs"/>
+      <span class="gs-icon">🔍</span>
+    </div>
+  </div>
+
+  <div id="graphsNoResults" style="display:none">
+    No graphs match. <button onclick="filterGraphs('all');document.getElementById('graphSearch').value='';searchGraphs('')" style="background:none;border:none;color:var(--teal);cursor:pointer;font-family:var(--mono);font-size:.72rem;font-weight:600">Clear filters</button>
+  </div>
+
+  <div id="graphsEmpty" style="display:none">
+    <svg class="ge-svg" viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect x="20" y="40" width="120" height="90" rx="8" stroke="rgba(30,14,8,.18)" stroke-width="2" fill="var(--bg)"/>
+      <rect x="32" y="52" width="40" height="28" rx="4" stroke="rgba(30,14,8,.18)" stroke-width="1.5" fill="var(--bg2)"/>
+      <rect x="80" y="52" width="48" height="28" rx="4" stroke="rgba(30,14,8,.18)" stroke-width="1.5" fill="var(--bg2)"/>
+      <rect x="32" y="88" width="96" height="20" rx="4" stroke="rgba(30,14,8,.18)" stroke-width="1.5" fill="var(--bg2)"/>
+      <path d="M42 73 L52 63 L62 70 L68 58" stroke="rgba(30,14,8,.22)" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="100" cy="66" r="10" stroke="rgba(30,14,8,.18)" stroke-width="1.5"/>
+      <line x1="100" y1="60" x2="100" y2="72" stroke="rgba(30,14,8,.22)" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="100" y1="66" x2="106" y2="66" stroke="rgba(30,14,8,.22)" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>
+    <div class="ge-title">No Training Graphs Found</div>
+    <div class="ge-sub">Run training once to generate all 14 visualizations.</div>
+    <div class="ge-cmd">python train.py</div>
+  </div>
+
+  <div class="graphs-grid" id="graphsGrid">
+    {% for key, g in graphs.items() %}
+    <div class="g-card" data-key="{{ key }}" data-title="{{ g.title | lower }}" data-exists="{{ 'true' if g.exists else 'false' }}">
+      <div class="g-head">
+        <div class="g-num">{{ key }}</div>
+        <div class="g-title">{{ g.title }}</div>
+        {% if key in ['03','06','13','14'] %}<span class="g-new">NEW</span>{% endif %}
+      </div>
+      <div class="g-img">
+        {% if g.exists %}
+        <img src="{{ g.path }}" alt="{{ g.title }}" onclick="openLightbox(this.src)"/>
+        {% else %}
+        <div class="g-no">Run <code>python train.py</code></div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+</div>
+
+{# ══ ABOUT ══ #}
+<div class="page" id="page-about">
+<div class="about-page">
+  <div class="page-header">
+    <h1 class="page-title">About NeuraScan</h1>
+    <p class="page-sub">SMOTE-balanced acoustic biomarker pipeline with SHAP-driven clinical transparency.</p>
+  </div>
+  <div class="about-grid">
+    <div class="about-card">
+      <div class="about-card-head"><em>◈</em> Project Overview</div>
+      <div class="about-card-body">
+        <p>NeuraScan applies a SMOTE-balanced multi-model ML pipeline to acoustic voice biomarkers, enabling early Parkinson's disease screening with SHAP-driven clinical transparency.</p>
+        <p><strong class="text-teal">Dataset:</strong> UCI Parkinson's Voice Dataset (ID: 174) — 195 recordings, 22 features, ~75% PD imbalance corrected with SMOTE.</p>
+        <div class="sep"></div>
+        <p class="models-label">// MODELS EVALUATED</p>
+        <div class="tag-row">
+          <span class="tag">Logistic Regression</span><span class="tag">SVM (RBF)</span>
+          <span class="tag">Random Forest</span><span class="tag">XGBoost</span>
+        </div>
+      </div>
+    </div>
+    <div class="about-card">
+      <div class="about-card-head"><em>◈</em> ML Pipeline</div>
+      <div class="about-card-body">
+        <ol class="pipeline-list">
+          <li><div class="step-n">1</div>UCI dataset auto-fetch via ucimlrepo</li>
+          <li><div class="step-n">2</div>EDA — class distribution + feature correlation</li>
+          <li><div class="step-n">3</div>Stratified 80/20 train-test split</li>
+          <li><div class="step-n">4</div>StandardScaler normalization</li>
+          <li><div class="step-n">5</div>SMOTE oversampling (training only)</li>
+          <li><div class="step-n">6</div>ANOVA F-Score feature importance</li>
+          <li><div class="step-n">7</div>Multi-model training + cross-validation</li>
+          <li><div class="step-n">8</div>Acc / Precision / Recall / F1 / AUC / MCC</li>
+          <li><div class="step-n">9</div>SHAP TreeExplainer — async per-prediction</li>
+          <li><div class="step-n">10</div>joblib serialization + metadata export</li>
+        </ol>
+      </div>
+    </div>
+    <div class="about-card">
+      <div class="about-card-head"><em>◈</em> Voice Features</div>
+      <div class="about-card-body">
+        <table class="feat-table">
+          <tr><td>MDVP:Fo, Fhi, Flo</td><td>Fundamental frequency (Hz)</td></tr>
+          <tr><td>Jitter ×5</td><td>Pitch period variation</td></tr>
+          <tr><td>Shimmer ×6</td><td>Amplitude variation</td></tr>
+          <tr><td>NHR, HNR</td><td>Noise vs. harmonics power</td></tr>
+          <tr><td>RPDE, DFA</td><td>Signal complexity / fractal dimension</td></tr>
+          <tr><td>Spread1/2, D2, PPE</td><td>Nonlinear pitch dynamics</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="about-card">
+      <div class="about-card-head"><em>◈</em> Navigation</div>
+      <div class="about-card-body">
+        <table class="feat-table">
+          <tr><td>Home</td><td>Overview, stats, how-it-works</td></tr>
+          <tr><td>Predict</td><td>Audio recording / upload / manual entry</td></tr>
+          <tr><td>Result</td><td>Full result page with SHAP waterfall — opens automatically after analysis</td></tr>
+          <tr><td>Graphs</td><td>14 training visualizations with filter &amp; search</td></tr>
+          <tr><td>About</td><td>Dataset, pipeline, feature descriptions</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer class="footer">
+  <span><span class="footer-logo">NeuraScan</span> · Neurodegenerative Screening</span>
+  <span>UCI Parkinson's Voice Dataset · Research Use Only</span>
+</footer>
+</div>{# /page-about #}
+</div>{# /shell #}
+
+{# ══ DISCLAIMER MODAL ══ #}
+<div class="disc-modal" id="disclaimerModal" role="dialog" aria-modal="true" aria-labelledby="discTitle">
+  <div class="disc-box">
+    <span class="disc-icon" aria-hidden="true">⚕</span>
+    <div class="disc-title" id="discTitle">Research Tool — Not a Medical Device</div>
+    <div class="disc-body">
+      <strong>NeuraScan is for research and educational purposes only.</strong>
+      It is not a certified medical diagnostic device and its output should never
+      replace professional clinical evaluation by a qualified neurologist.<br><br>
+      This model was trained on 195 recordings and <strong>may produce incorrect results.</strong>
+    </div>
+    <div class="disc-actions">
+      <button type="button" class="disc-btn-ok"    onclick="closeDisclaimer(true)">I Understand — Continue</button>
+      <button type="button" class="disc-btn-ghost" onclick="closeDisclaimer(false)">Remind me again</button>
+    </div>
+  </div>
+</div>
+
+{# ══ Lightbox ══ #}
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <button type="button" class="lb-close" aria-label="Close" onclick="closeLightbox()">✕</button>
+  <img id="lbImg" src="" alt="" onclick="event.stopPropagation()"/>
+</div>
+
+{# ══ Toast ══ #}
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>const DEMO = {{ demo_profiles | tojson }};</script>
+<script src="{{ url_for('static', filename='js/recorder.js') }}"></script>
+<script src="{{ url_for('static', filename='js/result.js') }}"></script>
+<script src="{{ url_for('static', filename='js/predict.js') }}"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
